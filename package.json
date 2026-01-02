@@ -1,0 +1,20 @@
+{
+  "name": "basemap",
+  "private": true,
+  "scripts": {
+    "dev": "sst dev",
+    "deploy": "sst deploy",
+    "remove": "sst remove",
+    "console": "sst console",
+    "diff": "sst diff"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.134.0",
+    "constructs": "^10.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "sst": "^2.42.0",
+    "typescript": "^5.4.2"
+  }
+}
