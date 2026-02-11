@@ -2,7 +2,7 @@ FROM public.ecr.aws/amazonlinux/amazonlinux:2023
 
 RUN dnf -y install \
     ca-certificates \
-    curl \
+    curl-minimal \
     python3 \
     awscli \
   && dnf clean all

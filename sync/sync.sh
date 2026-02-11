@@ -10,18 +10,15 @@ if [ -z "${BUCKET_NAME:-}" ]; then
   exit 1
 fi
 
-SOURCE_INDEX_URL="${SOURCE_INDEX_URL:-https://maps.protomaps.com/builds/}"
-SOURCE_BASE_URL="${SOURCE_BASE_URL:-$SOURCE_INDEX_URL}"
+SOURCE_INDEX_URL="${SOURCE_INDEX_URL:-https://build-metadata.protomaps.dev/builds.json}"
+SOURCE_BASE_URL="${SOURCE_BASE_URL:-}"
 OBJECT_KEY="${OBJECT_KEY:-latest.pmtiles}"
 MANIFEST_KEY="${MANIFEST_KEY:-manifest.json}"
-LOCAL_OBJECT_PATH=""
-
 TMP_DIR="$(mktemp -d)"
 cleanup() {
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
-LOCAL_OBJECT_PATH="$TMP_DIR/$(basename "$OBJECT_KEY")"
 
 INDEX_PATH="$TMP_DIR/index.html"
 log "Fetching index $SOURCE_INDEX_URL"
@@ -39,14 +36,66 @@ import os
 import re
 import sys
 import urllib.parse
+import json
 
 index_path = os.environ.get("INDEX_PATH")
 index_url = os.environ.get("INDEX_URL")
-base_url = os.environ.get("SOURCE_BASE_URL", index_url)
+base_url = os.environ.get("SOURCE_BASE_URL") or ""
 pattern = os.environ.get("SOURCE_FILE_REGEX", r'href="([^"]+\\.pmtiles)"')
 
 with open(index_path, "r", encoding="utf-8", errors="ignore") as handle:
     text = handle.read()
+
+text_stripped = text.lstrip()
+
+def resolve_base_url():
+    if base_url:
+        return base_url
+    if index_url and "build-metadata.protomaps.dev" in index_url:
+        return "https://build.protomaps.com/"
+    return index_url or ""
+
+def resolve_url(name, base):
+    if name.startswith("http://") or name.startswith("https://"):
+        return name
+    return urllib.parse.urljoin(base, name)
+
+if text_stripped.startswith("{") or text_stripped.startswith("["):
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        sys.exit(f"Failed to parse JSON index: {exc}")
+
+    if isinstance(data, dict):
+        data = data.get("builds", [])
+
+    if not isinstance(data, list):
+        sys.exit("Unexpected JSON index format")
+
+    candidates = []
+    for item in data:
+        if isinstance(item, str):
+            key = item
+            uploaded = ""
+        else:
+            key = item.get("key", "")
+            uploaded = item.get("uploaded", "") or ""
+        if not key or not key.endswith(".pmtiles"):
+            continue
+        if key == "latest.pmtiles":
+            continue
+        candidates.append((uploaded, key))
+
+    if not candidates:
+        sys.exit("No pmtiles entries found in JSON index")
+
+    latest_uploaded, latest_key = max(candidates, key=lambda x: (x[0], x[1]))
+    base = resolve_base_url()
+    url = resolve_url(latest_key, base)
+
+    print(latest_key)
+    print(url)
+    raise SystemExit(0)
 
 matches = re.findall(pattern, text)
 files = []
@@ -95,10 +144,7 @@ def sort_key(name: str):
 
 latest = max(candidates, key=sort_key)
 base = latest.split("/")[-1]
-if latest.startswith("http://") or latest.startswith("https://"):
-    url = latest
-else:
-    url = urllib.parse.urljoin(base_url, latest)
+url = resolve_url(latest, resolve_base_url())
 
 print(base)
 print(url)
@@ -112,6 +158,8 @@ if [ -z "$latest_file" ] || [ -z "$latest_url" ]; then
   log "Failed to determine latest pmtiles artifact"
   exit 1
 fi
+
+LOCAL_OBJECT_PATH="$TMP_DIR/$latest_file"
 
 current_version=""
 if aws s3api head-object --bucket "$BUCKET_NAME" --key "$MANIFEST_KEY" >/dev/null 2>&1; then
@@ -134,7 +182,8 @@ if [ "$current_version" = "$latest_file" ]; then
 fi
 
 log "Downloading $latest_url"
-if ! curl -fSL --retry 3 --retry-delay 10 "$latest_url" -o "$LOCAL_OBJECT_PATH"; then
+if ! curl -fSL --http1.1 --retry 5 --retry-delay 15 --retry-connrefused -C - \
+  "$latest_url" -o "$LOCAL_OBJECT_PATH"; then
   log "Failed to download $latest_url"
   exit 1
 fi
