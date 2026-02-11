@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "sst dev",
-    "deploy": "sst deploy",
-    "remove": "sst remove",
-    "console": "sst console",
-    "diff": "sst diff",
+    "dev": "DOCKER_CONFIG=.docker-sst sst dev",
+    "deploy": "DOCKER_CONFIG=.docker-sst sst deploy",
+    "remove": "DOCKER_CONFIG=.docker-sst sst remove",
+    "console": "DOCKER_CONFIG=.docker-sst sst console",
+    "diff": "DOCKER_CONFIG=.docker-sst sst diff",
     "sync": "bash scripts/run-sync.sh",
     "logs": "bash scripts/tail-logs.sh",
     "status": "bash scripts/task-status.sh"

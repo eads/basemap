@@ -38,3 +38,4 @@ All configuration is via environment variables at deploy time:
 - The scheduled task uses 200 GiB of ephemeral storage to handle large downloads. Adjust `storage` in `sst.config.ts` if you want a different size.
 - The bucket retains data on stack removal by default (`forceDestroy: false`).
 - If you want a US-only extract, extend `sync/sync.sh` to run the pmtiles CLI before upload and add the CLI to `sync/Dockerfile`.
+- SST commands use a repo-local Docker config at `.docker-sst/config.json` to avoid WSL credential helper issues.
